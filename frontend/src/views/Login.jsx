@@ -1,14 +1,40 @@
 import { useState } from "react";
-import { roles } from "../data/datos";
 
 export default function Login({ onIngresar }) {
-  const [email, setEmail] = useState("arbitro@actagol.cl");
+  const [email, setEmail] = useState("admin@actagol.cl");
   const [password, setPassword] = useState("123456");
-  const [rol, setRol] = useState("arbitro");
+  const [error, setError] = useState("");
+  const [cargando, setCargando] = useState(false);
 
-  const handleSubmit = (e) => {
-    e.preventDefault(); // Evita que el navegador recargue la página
-    onIngresar({ email, rol }); // Envía el objeto de usuario a App.jsx
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setCargando(true);
+
+    try {
+      const res = await fetch("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Error al iniciar sesión");
+        return;
+      }
+
+      // Guardamos el token y el usuario para mantener la sesión
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("usuario", JSON.stringify(data.usuario));
+
+      onIngresar(data.usuario);
+    } catch (err) {
+      setError("No se pudo conectar con el servidor");
+    } finally {
+      setCargando(false);
+    }
   };
 
   return (
@@ -20,49 +46,37 @@ export default function Login({ onIngresar }) {
         <form onSubmit={handleSubmit}>
           <fieldset>
             <legend>Ingreso a la plataforma</legend>
-            
+
+            {error && <p style={{ color: "red" }}>{error}</p>}
+
             <div>
               <label htmlFor="email">Correo electrónico:</label>
-              <input 
-                type="email" 
-                id="email" 
-                name="email" 
-                required 
+              <input
+                type="email"
+                id="email"
+                name="email"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="arbitro@actagol.cl" 
+                placeholder="admin@actagol.cl"
               />
             </div>
 
             <div>
               <label htmlFor="password">Contraseña:</label>
-              <input 
-                type="password" 
-                id="password" 
-                name="password" 
-                required 
+              <input
+                type="password"
+                id="password"
+                name="password"
+                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
 
-            <div>
-              <label htmlFor="rol">Rol de acceso (demostración):</label>
-              <select 
-                id="rol" 
-                name="rol"
-                value={rol}
-                onChange={(e) => setRol(e.target.value)}
-              >
-                {roles.map((rolOpcion) => (
-                  <option key={rolOpcion.id} value={rolOpcion.id}>
-                    {rolOpcion.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <button type="submit">Entrar</button>
+            <button type="submit" disabled={cargando}>
+              {cargando ? "Ingresando..." : "Entrar"}
+            </button>
           </fieldset>
         </form>
       </section>

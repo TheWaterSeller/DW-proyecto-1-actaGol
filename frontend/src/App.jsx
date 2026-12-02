@@ -4,13 +4,18 @@ import VistaGeneral from "./views/VistaGeneral";
 import "./App.css";
 
 function App() {
-  const [usuario, setUsuario] = useState(null);
+  const [usuario, setUsuario] = useState(() => {
+    const guardado = localStorage.getItem("usuario");
+    return guardado ? JSON.parse(guardado) : null;
+  });
 
   function iniciarSesion(datosUsuario) {
     setUsuario(datosUsuario);
   }
 
   function cerrarSesion() {
+    localStorage.removeItem("token");
+    localStorage.removeItem("usuario");
     setUsuario(null);
   }
 
@@ -19,9 +24,9 @@ function App() {
   }
 
   return (
-    <VistaGeneral 
-      usuario={usuario} 
-      onCerrarSesion={cerrarSesion} 
+    <VistaGeneral
+      usuario={usuario}
+      onCerrarSesion={cerrarSesion}
     />
   );
 }
