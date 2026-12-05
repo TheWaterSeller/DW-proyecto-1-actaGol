@@ -1,105 +1,166 @@
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import { buscarEquipo, formatearFecha } from "../utils/partidos";
+import {
+  formatearFecha,
+  nombreJugadorEnPartido,
+  equipoDelLado,
+} from "../utils/partidos";
 
-export default function ActaPrevia({ cambiarVista, usuario, onCerrarSesion, partidoId, listaPartidos, listaEventos }) {
-  const partido = listaPartidos.find((p) => p.id === partidoId);
-  const equiposDelPartido = [buscarEquipo(partido.localId), buscarEquipo(partido.visitaId)];
-  const eventosDelPartido = listaEventos.filter((evento) => evento.partidoId === partido.id);
+export default function ActaPrevia({
+  cambiarVista,
+  usuario,
+  onCerrarSesion,
+  partidoId,
+  listaPartidos,
+  listaEventos,
+}) {
+  const partido = listaPartidos.find((p) => p._id === partidoId);
 
-  const amonestaciones = eventosDelPartido.filter((evento) => evento.tipo === "amarilla");
-  const expulsiones = eventosDelPartido.filter((evento) => evento.tipo === "roja");
-  const otrasIncidencias = eventosDelPartido.filter(
-    (evento) => evento.tipo !== "gol" && evento.tipo !== "amarilla" && evento.tipo !== "roja"
+  if (!partido) {
+    return (
+      <main className="main-container">
+        <p>Partido no encontrado.</p>
+        <button type="button" onClick={() => cambiarVista("partidos")}>
+          Volver
+        </button>
+      </main>
+    );
+  }
+
+  const eventosDelPartido = listaEventos.filter(
+    (evento) => String(evento.partidoId) === String(partido._id)
   );
 
-  function contarEventosJugador(equipoId, dorsal, tipo) {
+  const amonestaciones = eventosDelPartido.filter((e) => e.tipo === "amarilla");
+  const expulsiones = eventosDelPartido.filter((e) => e.tipo === "roja");
+  const otrasIncidencias = eventosDelPartido.filter(
+    (e) => e.tipo !== "gol" && e.tipo !== "amarilla" && e.tipo !== "roja"
+  );
+
+  function contarEventosJugador(lado, dorsal, tipo) {
     return eventosDelPartido.filter(
-      (evento) => evento.equipoId === equipoId && evento.dorsal === dorsal && evento.tipo === tipo
+      (evento) =>
+        evento.lado === lado &&
+        Number(evento.dorsal) === Number(dorsal) &&
+        evento.tipo === tipo
     ).length;
   }
 
-  function contarGolesEquipo(equipoId) {
-    return eventosDelPartido.filter((e) => e.equipoId === equipoId && e.tipo === "gol").length;
+  function contarGolesLado(lado) {
+    return eventosDelPartido.filter((e) => e.lado === lado && e.tipo === "gol")
+      .length;
   }
 
-  function textoTarjeta(equipoId, dorsal) {
-    if (contarEventosJugador(equipoId, dorsal, "roja") > 0) {
-      return "Roja";
-    }
-    if (contarEventosJugador(equipoId, dorsal, "amarilla") > 0) {
-      return "Amarilla";
-    }
+  function textoTarjeta(lado, dorsal) {
+    if (contarEventosJugador(lado, dorsal, "roja") > 0) return "Roja";
+    if (contarEventosJugador(lado, dorsal, "amarilla") > 0) return "Amarilla";
     return "Sin tarjeta";
-  }
-
-  function nombreJugador(equipoId, dorsal) {
-    const equipo = buscarEquipo(equipoId);
-    const jugador = equipo.jugadores.find((j) => j.dorsal === dorsal);
-    if (jugador) {
-      return jugador.nombre;
-    }
-    return "";
   }
 
   function mostrarIncidencias(lista) {
     if (lista.length === 0) {
       return <div className="incidencia-item">No ocurridas</div>;
     }
-    return lista.map((evento) => (
-      <div key={evento.id} className="incidencia-item">
-        <strong>{buscarEquipo(evento.equipoId).nombre}:</strong>{" "}
-        {nombreJugador(evento.equipoId, evento.dorsal)} (min {evento.minuto}&apos;)
-        {evento.observacion !== "" && `: ${evento.observacion}`}
-      </div>
-    ));
+    return lista.map((evento) => {
+      const equipo = equipoDelLado(partido, evento.lado);
+      return (
+        <div key={evento._id} className="incidencia-item">
+          <strong>{equipo.nombre}:</strong>{" "}
+          {nombreJugadorEnPartido(partido, evento.lado, evento.dorsal)} (min{" "}
+          {evento.minuto}&apos;)
+          {evento.observacion ? `: ${evento.observacion}` : ""}
+        </div>
+      );
+    });
   }
+
+  const lados = [
+    { key: "local", equipo: partido.local },
+    { key: "visita", equipo: partido.visita },
+  ];
 
   return (
     <>
-      <Header usuario={usuario} cambiarVista={cambiarVista} onCerrarSesion={onCerrarSesion} />
+      <Header
+        usuario={usuario}
+        cambiarVista={cambiarVista}
+        onCerrarSesion={onCerrarSesion}
+      />
 
       <main className="main-container">
-        <a href="#" className="btn-secondary enlace-volver" onClick={(e) => { e.preventDefault(); cambiarVista('detalle'); }}>Volver al Detalle</a>
-        <h2>Acta del Partido #{partido.id}</h2>
-        
+        <a
+          href="#"
+          className="btn-secondary enlace-volver"
+          onClick={(e) => {
+            e.preventDefault();
+            cambiarVista("detalle");
+          }}
+        >
+          Volver al Detalle
+        </a>
+        <h2>Acta del Partido</h2>
+
         <section>
-          <h3>Partido del {formatearFecha(partido.fecha)} a las {partido.hora} hrs</h3>
+          <h3>
+            Partido del {formatearFecha(partido.fecha)} a las {partido.hora} hrs
+          </h3>
           <dl className="info-list">
             <div>
               <dt>Encuentro</dt>
-              <dd>{equiposDelPartido[0].nombre} vs {equiposDelPartido[1].nombre}</dd>
+              <dd>
+                {partido.local.nombre} vs {partido.visita.nombre}
+              </dd>
             </div>
             <div>
               <dt>Cancha</dt>
               <dd>{partido.cancha}</dd>
             </div>
+            <div>
+              <dt>Estado</dt>
+              <dd>{partido.estado}</dd>
+            </div>
           </dl>
 
           <h3>Cuerpo Arbitral</h3>
           <ul className="referee-list">
-            <li><span className="role">Árbitro Central:</span> <span>{partido.arbitros.central}</span></li>
-            <li><span className="role">Árbitro Asistente 1:</span> <span>{partido.arbitros.asistente1}</span></li>
-            <li><span className="role">Árbitro Asistente 2:</span> <span>{partido.arbitros.asistente2}</span></li>
-            <li><span className="role">Cuarto Árbitro:</span> <span>{partido.arbitros.cuarto}</span></li>
+            <li>
+              <span className="role">Árbitro Central:</span>{" "}
+              <span>{partido.arbitros.central}</span>
+            </li>
+            <li>
+              <span className="role">Árbitro Asistente 1:</span>{" "}
+              <span>{partido.arbitros.asistente1}</span>
+            </li>
+            <li>
+              <span className="role">Árbitro Asistente 2:</span>{" "}
+              <span>{partido.arbitros.asistente2}</span>
+            </li>
+            <li>
+              <span className="role">Cuarto Árbitro:</span>{" "}
+              <span>{partido.arbitros.cuarto}</span>
+            </li>
           </ul>
         </section>
-        
+
         <section>
           <h3>Estadísticas de Jugadores</h3>
           <div className="Tablas_info">
-            {equiposDelPartido.map((equipo) => {
-              const capitan = equipo.jugadores.find((jugador) => jugador.dorsal === equipo.capitan);
+            {lados.map(({ key, equipo }) => {
+              const capitan = equipo.jugadores.find(
+                (j) => j.dorsal === equipo.capitan
+              );
               const tarjetasEquipo = eventosDelPartido.filter(
                 (evento) =>
-                  evento.equipoId === equipo.id &&
+                  evento.lado === key &&
                   (evento.tipo === "amarilla" || evento.tipo === "roja")
               );
 
               return (
-                <table key={equipo.id} className="tabla-equipo">
+                <table key={key} className="tabla-equipo">
                   <thead>
-                    <tr><th colSpan="3">{equipo.nombre}</th></tr>
+                    <tr>
+                      <th colSpan="3">{equipo.nombre}</th>
+                    </tr>
                     <tr>
                       <th>Jugador</th>
                       <th>Gol</th>
@@ -110,18 +171,26 @@ export default function ActaPrevia({ cambiarVista, usuario, onCerrarSesion, part
                     {equipo.jugadores.map((jugador) => (
                       <tr key={jugador.dorsal}>
                         <td>{jugador.nombre}</td>
-                        <td>{contarEventosJugador(equipo.id, jugador.dorsal, "gol")}</td>
-                        <td>{textoTarjeta(equipo.id, jugador.dorsal)}</td>
+                        <td>
+                          {contarEventosJugador(key, jugador.dorsal, "gol")}
+                        </td>
+                        <td>{textoTarjeta(key, jugador.dorsal)}</td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td><strong>TOTAL</strong></td>
-                      <td>{contarGolesEquipo(equipo.id)}</td>
+                      <td>
+                        <strong>TOTAL</strong>
+                      </td>
+                      <td>{contarGolesLado(key)}</td>
                       <td>{tarjetasEquipo.length}</td>
                     </tr>
-                    <tr><td colSpan="3">Capitán: {capitan.nombre}</td></tr>
+                    <tr>
+                      <td colSpan="3">
+                        Capitán: {capitan ? capitan.nombre : "-"}
+                      </td>
+                    </tr>
                   </tfoot>
                 </table>
               );
@@ -129,28 +198,37 @@ export default function ActaPrevia({ cambiarVista, usuario, onCerrarSesion, part
           </div>
 
           <div style={{ marginBottom: "20px" }}>
-            <a href="#" className="btn-secondary" onClick={(e) => { e.preventDefault(); cambiarVista('plantel'); }}>Ver Planteles Completos</a>
+            <a
+              href="#"
+              className="btn-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                cambiarVista("plantel");
+              }}
+            >
+              Ver Planteles Completos
+            </a>
           </div>
-          
+
           <table className="tabla-resultado">
             <caption>RESULTADO</caption>
             <thead>
               <tr>
                 <th>EQUIPO</th>
-                <th>{equiposDelPartido[0].nombre}</th>
-                <th>{equiposDelPartido[1].nombre}</th>
+                <th>{partido.local.nombre}</th>
+                <th>{partido.visita.nombre}</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <th>Goles</th>
-                <td>{contarGolesEquipo(partido.localId)}</td>
-                <td>{contarGolesEquipo(partido.visitaId)}</td>
+                <td>{contarGolesLado("local")}</td>
+                <td>{contarGolesLado("visita")}</td>
               </tr>
             </tbody>
           </table>
         </section>
-        
+
         <section>
           <h3>Incidencias de jugadores</h3>
           <ul className="incidencias-list">

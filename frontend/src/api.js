@@ -1,0 +1,74 @@
+// Acceso a la API (clase 12 + proxy de la clase 16).
+// Con el proxy de Vite, las rutas /api van al backend.
+
+async function pedir(ruta, opciones = {}) {
+  const respuesta = await fetch(ruta, {
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      ...(opciones.headers || {}),
+    },
+    ...opciones,
+  });
+  return respuesta;
+}
+
+export async function apiLogin(email, password) {
+  return pedir("/api/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function apiMe() {
+  return pedir("/api/me");
+}
+
+export async function apiLogout() {
+  return pedir("/api/logout", { method: "POST" });
+}
+
+export async function apiListarPartidos() {
+  return pedir("/api/partidos");
+}
+
+export async function apiCrearPartido(datos) {
+  return pedir("/api/partidos", {
+    method: "POST",
+    body: JSON.stringify(datos),
+  });
+}
+
+export async function apiActualizarEstadoPartido(id, estado) {
+  return pedir(`/api/partidos/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ estado }),
+  });
+}
+
+export async function apiEliminarPartido(id) {
+  return pedir(`/api/partidos/${id}`, { method: "DELETE" });
+}
+
+export async function apiListarEventos(partidoId) {
+  const q = partidoId ? `?partidoId=${partidoId}` : "";
+  return pedir(`/api/eventos${q}`);
+}
+
+export async function apiCrearEvento(datos) {
+  return pedir("/api/eventos", {
+    method: "POST",
+    body: JSON.stringify(datos),
+  });
+}
+
+export async function apiActualizarEvento(id, datos) {
+  return pedir(`/api/eventos/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(datos),
+  });
+}
+
+export async function apiEliminarEvento(id) {
+  return pedir(`/api/eventos/${id}`, { method: "DELETE" });
+}

@@ -5,30 +5,68 @@ import Footer from "../components/Footer";
 import {
   nombreCompeticion,
   nombreEstado,
-  buscarEquipo,
   formatearFecha,
   filtrarPartidos,
 } from "../utils/partidos";
+import { apiEliminarPartido } from "../api";
 
-export default function Partidos({ cambiarVista, usuario, onCerrarSesion, listaPartidos }) {
+export default function Partidos({
+  cambiarVista,
+  usuario,
+  onCerrarSesion,
+  listaPartidos,
+  onRecargar,
+}) {
   const [filtroCompeticion, setFiltroCompeticion] = useState("todas");
   const [filtroEstado, setFiltroEstado] = useState("todos");
+  const [error, setError] = useState("");
 
-  const partidosFiltrados = filtrarPartidos(listaPartidos, filtroCompeticion, filtroEstado);
+  const partidosFiltrados = filtrarPartidos(
+    listaPartidos,
+    filtroCompeticion,
+    filtroEstado
+  );
 
   const limpiarFiltros = () => {
     setFiltroCompeticion("todas");
     setFiltroEstado("todos");
   };
 
+  async function eliminarPartido(id) {
+    if (!window.confirm("¿Eliminar este partido y sus eventos?")) return;
+    setError("");
+    try {
+      const res = await apiEliminarPartido(id);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || "No se pudo eliminar");
+        return;
+      }
+      await onRecargar();
+    } catch {
+      setError("Error de red al eliminar");
+    }
+  }
+
   return (
     <>
-      <Header usuario={usuario} cambiarVista={cambiarVista} onCerrarSesion={onCerrarSesion} />
+      <Header
+        usuario={usuario}
+        cambiarVista={cambiarVista}
+        onCerrarSesion={onCerrarSesion}
+      />
 
       <main className="main-container">
         <section>
           <h2>Mis Partidos Asignados</h2>
-          <p>Bienvenido. Aquí puedes consultar los encuentros programados para tu jornada.</p>
+          <p>
+            Bienvenido. Aquí puedes consultar los encuentros programados para
+            tu jornada.
+          </p>
+          {listaPartidos.length === 0 && (
+            <p>No hay partidos guardados aún. Un coordinador puede programar uno.</p>
+          )}
+          {error && <p style={{ color: "crimson" }}>{error}</p>}
 
           <form onSubmit={(e) => e.preventDefault()}>
             <fieldset>
@@ -64,7 +102,9 @@ export default function Partidos({ cambiarVista, usuario, onCerrarSesion, listaP
                 ))}
               </select>
 
-              <button type="button" onClick={limpiarFiltros}>Limpiar filtros</button>
+              <button type="button" onClick={limpiarFiltros}>
+                Limpiar filtros
+              </button>
             </fieldset>
           </form>
         </section>
@@ -87,26 +127,60 @@ export default function Partidos({ cambiarVista, usuario, onCerrarSesion, listaP
             <tbody>
               {partidosFiltrados.length === 0 && (
                 <tr>
-                  <td colSpan="8">No hay partidos que coincidan con los filtros seleccionados.</td>
+                  <td colSpan="8">
+                    No hay partidos que coincidan con los filtros seleccionados.
+                  </td>
                 </tr>
               )}
               {partidosFiltrados.map((partido) => (
-                <tr key={partido.id}>
-                  <td>#{partido.id}</td>
+                <tr key={partido._id}>
+                  <td>#{String(partido._id).slice(-4)}</td>
                   <td>{nombreCompeticion(partido.competicionId)}</td>
-                  <td>{formatearFecha(partido.fecha)} {partido.hora}</td>
+                  <td>
+                    {formatearFecha(partido.fecha)} {partido.hora}
+                  </td>
                   <td>{partido.cancha}</td>
                   <td>
-                    <strong>{buscarEquipo(partido.localId).nombre}</strong> vs.{" "}
-                    <strong>{buscarEquipo(partido.visitaId).nombre}</strong>
+                    <strong>{partido.local.nombre}</strong> vs.{" "}
+                    <strong>{partido.visita.nombre}</strong>
                   </td>
                   <td>{partido.arbitros.central}</td>
                   <td>{nombreEstado(partido.estado)}</td>
                   <td>
                     {partido.estado === "finalizado" ? (
-                      <a href="#" onClick={(e) => { e.preventDefault(); cambiarVista('acta', partido.id); }}>Ver acta digital</a>
+                      <a
+                        href="#"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          cambiarVista("acta", partido._id);
+                        }}
+                      >
+                        Ver acta digital
+                      </a>
                     ) : (
-                      <a href="#" onClick={(e) => { e.preventDefault(); cambiarVista('detalle', partido.id); }}>Ver detalle</a>
+                      <a
+                        href="#"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          cambiarVista("detalle", partido._id);
+                        }}
+                      >
+                        Ver detalle
+                      </a>
+                    )}
+                    {usuario.rol === "admin" && (
+                      <>
+                        {" · "}
+                        <a
+                          href="#"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            eliminarPartido(partido._id);
+                          }}
+                        >
+                          Eliminar
+                        </a>
+                      </>
                     )}
                   </td>
                 </tr>

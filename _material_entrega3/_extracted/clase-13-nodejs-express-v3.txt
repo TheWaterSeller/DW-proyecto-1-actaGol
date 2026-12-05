@@ -1,0 +1,367 @@
+--- SLIDE 1 ---
+DESARROLLO WEB · CLASE 13
+Node.js y Express
+Primer servidor y rutas JSON
+Inicio del backend propio del proyecto. Una API local de consulta para el administrador de equipos del cibercafé.
+Node.js   npm   Express   rutas   HTTP   JSON
+server.mjs
+import express from 'express';
+const app = express();
+ 
+app.get('/api/salud', (req, res) => {
+  res.json({ ok: true });
+});
+ 
+app.listen(3000, '127.0.0.1');
+--- SLIDE 2 ---
+OBJETIVOS
+02
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Primer servidor de consulta con Express
+01
+Distinguir las responsabilidades del navegador y del servidor.
+02
+Configurar un proyecto Node.js con npm y módulos ESM.
+03
+Crear rutas GET que respondan con JSON y estados HTTP.
+04
+Leer parámetros y comprender el orden del middleware.
+05
+Probar la API y conectar una consulta desde React.
+--- SLIDE 3 ---
+FRONTEND Y BACKEND
+03
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Responsabilidades de cada aplicación
+REACT
+Presenta datos y gestiona las interacciones dentro del navegador.
+EXPRESS
+Atiende solicitudes y concentra las reglas del servidor.
+contrato de práctica
+GET /api/equipos
+ 
+200 OK
+Content-Type: application/json
+ 
+[{ "id": 1, "nombre": "PC-01",
+   "estado": "Disponible" }]
+--- SLIDE 4 ---
+RECORRIDO DE UNA CONSULTA
+04
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Solicitud HTTP y respuesta del servidor
+lectura de equipos
+1. React solicita GET /api/equipos
+2. Express recibe la solicitud
+3. El middleware procesa la petición
+4. La ruta selecciona los datos
+5. res.json envía la respuesta
+6. React actualiza su estado
+CLIENTE
+inicia la petición
+RUTA
+selecciona el handler
+HANDLER
+prepara la respuesta
+VISTA
+muestra los datos
+--- SLIDE 5 ---
+JAVASCRIPT FUERA DEL NAVEGADOR
+05
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Node.js ejecuta JavaScript en el servidor
+terminal y archivo saludo.mjs
+// saludo.mjs
+const curso = 'Desarrollo Web';
+console.log(`Hola, ${curso}`);
+ 
+// Ejecutar en la terminal:
+// node saludo.mjs
+NODE
+Accede a capacidades como archivos, procesos y red.
+DOM
+document y window pertenecen al entorno del navegador.
+La sintaxis de JavaScript se conserva, pero las APIs disponibles cambian.
+--- SLIDE 6 ---
+ENTORNO DE TRABAJO
+06
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Node.js LTS y npm
+NODE.JS
+Instalar una versión LTS con soporte desde el sitio oficial.
+node --version
+NPM
+Administra paquetes y ejecuta scripts del proyecto.
+npm --version
+Verificar ambos comandos antes del laboratorio. Express es una dependencia del proyecto.
+--- SLIDE 7 ---
+INICIO DEL PROYECTO
+07
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Instalación local de Express
+terminal
+mkdir backend-cibercafe
+cd backend-cibercafe
+npm init -y
+npm install express@5
+ 
+# Crear server.mjs con el editor
+node server.mjs
+package.json registra la configuración y las dependencias del proyecto.
+La extensión .mjs permite usar import sin modificar el campo type.
+--- SLIDE 8 ---
+ARCHIVOS DEL PROYECTO
+08
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Qué versionar en Git
+server.mjs
+Código inicial del servidor
+versionar
+package.json
+Dependencias y scripts
+versionar
+package-lock.json
+Resolución de versiones de paquetes
+versionar
+node_modules
+Paquetes instalados
+ignorar
+.gitignore
+Excluye node_modules y archivos sensibles
+Reinstalar las dependencias con npm ci cuando existe un lockfile compatible.
+--- SLIDE 9 ---
+PRIMER SERVIDOR
+09
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Una ruta de salud con respuesta JSON
+server.mjs
+import express from 'express';
+const app = express();
+app.get('/api/salud', (req, res) => {
+  res.json({ ok: true });
+});
+app.listen(3000, '127.0.0.1');
+IMPORT
+carga Express
+APP
+crea la aplicación
+GET
+registra una ruta
+JSON
+envía el objeto
+LISTEN
+escucha en localhost
+--- SLIDE 10 ---
+ANATOMÍA DE UNA RUTA
+10
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Método, ruta y función manejadora
+app.get
+Atiende solicitudes con método GET
+consulta
+ruta
+Identifica el recurso solicitado
+/api/salud
+req
+Contiene información de la solicitud
+Request
+res
+Permite construir la respuesta
+Response
+res.json
+Serializa el valor y envía JSON
+Una petición debe recibir una respuesta o continuar al siguiente middleware.
+--- SLIDE 11 ---
+PRUEBAS DEL SERVIDOR
+11
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Evidencia de una solicitud correcta
+PROCESO
+La terminal mantiene activo el servidor
+node server.mjs
+URL
+El navegador permite probar una ruta GET
+localhost:3000/api/salud
+CURL
+-i muestra estado, cabeceras y cuerpo
+curl -i http://localhost:3000/api/salud
+ESTADO
+La ruta de salud responde correctamente
+200 y { ok: true }
+Ctrl+C detiene el proceso. node --watch server.mjs reinicia al detectar cambios.
+--- SLIDE 12 ---
+COLECCIÓN DE EQUIPOS
+12
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+GET /api/equipos
+server.mjs, antes de app.listen
+const equipos = [
+  { id: 1, nombre: 'PC-01',
+    estado: 'Disponible' },
+  { id: 2, nombre: 'PC-02',
+    estado: 'Ocupado' }
+];
+app.get('/api/equipos', (req, res) => {
+  res.json(equipos);
+});
+DATOS
+El arreglo vive en la memoria del proceso.
+LÍMITE
+Al reiniciar, el servidor vuelve a los datos iniciales.
+--- SLIDE 13 ---
+PARÁMETROS DE RUTA
+13
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Consulta de un equipo por ID
+server.mjs, antes de app.listen
+app.get('/api/equipos/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) {
+    return res.status(400).json({ error: 'ID inválido' });
+  }
+  const equipo = equipos.find(e => e.id === id);
+  if (!equipo) {
+    return res.status(404).json({ error: 'No existe' });
+  }
+  res.json(equipo);
+});
+PARAM
+GET /api/equipos/1 entrega req.params.id como texto.
+RETURN
+Termina el handler después de enviar el error.
+--- SLIDE 14 ---
+CONSULTAS Y ESTADOS HTTP
+14
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Parámetros y respuestas esperadas
+params
+Selecciona un recurso concreto
+/equipos/1
+query
+Permite filtrar una colección
+?estado=Disponible
+200
+La consulta terminó correctamente
+colección u objeto
+400
+El parámetro no cumple el formato
+ID inválido
+404
+El recurso o la ruta no existe
+Un filtro válido sin coincidencias devuelve 200 con un arreglo vacío.
+--- SLIDE 15 ---
+MIDDLEWARE
+15
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+El orden de registro determina el recorrido
+REGISTRO
+app.use recibe una función con req, res y next.
+CONTINÚA
+next() entrega el control al siguiente middleware compatible.
+RESPONDE
+res.json finaliza la respuesta. No continuar después de responder.
+404 FINAL
+Un app.use al final responde 404 cuando ninguna ruta atendió la petición.
+--- SLIDE 16 ---
+REACT Y API LOCAL
+16
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Dos procesos y un origen autorizado
+REACT
+Servidor de desarrollo del frontend
+http://localhost:5173
+EXPRESS
+Servidor de la API
+http://localhost:3000
+INSTALAR
+npm install cors
+dependencia del backend
+IMPORTAR
+import cors from 'cors';
+módulo ESM
+PERMITIR
+app.use(cors({ origin: ORIGEN }));
+Definir const ORIGEN = 'http://localhost:5173' antes de las rutas. Ajustar a Vite. CORS no reemplaza permisos.
+--- SLIDE 17 ---
+DEMOSTRACIÓN GUIADA
+17
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Conexión con el administrador de equipos
+React, dentro del efecto de carga existente
+async function cargarEquipos() {
+  const respuesta = await fetch(
+    'http://localhost:3000/api/equipos'
+  );
+  if (!respuesta.ok) {
+    throw new Error('Error al consultar');
+  }
+  setEquipos(await respuesta.json());
+}
+// Conservar try/catch y estado de carga
+// de la clase anterior.
+1
+INICIAR EXPRESS
+2
+PROBAR CON CURL
+3
+INICIAR REACT
+4
+VERIFICAR NETWORK
+--- SLIDE 18 ---
+LABORATORIO · 20 MIN
+18
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+API de consulta para el cibercafé
+OBJETIVO
+Implementar una API local con tres equipos y demostrar consultas válidas e inválidas.
+evidencias
+GET /api/salud       200
+GET /api/equipos     200
+GET /api/equipos/1   200
+GET /api/equipos/99  404
+GET /api/equipos/abc 400
+Crear el proyecto e instalar Express.
+Implementar la ruta de salud.
+Agregar tres equipos en memoria.
+Listar y consultar por ID.
+Comprobar 200, 400 y 404 con curl.
+Conectar una lectura desde React.
+Conservar carga y manejo de errores.
+Guardar el código y el README en Git.
+--- SLIDE 19 ---
+ERRORES FRECUENTES
+19
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Diagnóstico del primer servidor
+ERR_MODULE_NOT_FOUND
+Verificar carpeta, npm install y nombre del paquete importado.
+EADDRINUSE
+Otro proceso ocupa el puerto. Identificarlo o cambiar el puerto local.
+Cannot GET /ruta
+Revisar método y ruta. Esta respuesta suele indicar un 404.
+Solicitud pendiente
+Falta responder o ejecutar next(). Revisar el orden del middleware.
+Prueba clave: si curl funciona y React falla, revisar origen CORS y URL del frontend.
+--- SLIDE 20 ---
+RESUMEN
+20
+CIT2308 · CLASE 13 · NODE.JS Y EXPRESS
+Base del backend propio
+EJECUCIÓN
+Node.js
+PAQUETES
+npm
+SERVIDOR
+Express
+CONTRATO
+HTTP y JSON
+Alcance de hoy
+GET de colección y detalle, validación de ID y pruebas locales
+Siguiente bloque: API REST con POST, actualización y eliminación. Persistencia con PostgreSQL después.
+--- SLIDE 21 ---
+CIERRE · CLASE 13
+¿Cómo llega un equipo
+desde Express hasta React?
+Salida rápida · 5 min
+Explica req y res. Indica qué devolver para un ID inválido y para un equipo inexistente. ¿Qué ocurre con los datos al reiniciar?
+req: solicitud   res: respuesta   inválido: 400   inexistente: 404   memoria: se reinicia

@@ -1,5 +1,5 @@
-// Script administrativo: crea UN usuario de prueba (clase 16).
-// Ejecutar una sola vez: npm run crear-usuario
+// Script administrativo: crea usuarios de prueba (clase 16).
+// Ejecutar: npm run crear-usuario
 import "dotenv/config";
 import mongoose from "mongoose";
 import * as argon2 from "argon2";
@@ -14,23 +14,33 @@ if (!process.env.MONGODB_URI) {
   throw new Error("Falta MONGODB_URI en .env");
 }
 
+const cuentas = [
+  { email: "admin@actagol.cl", rol: "admin" },
+  { email: "arbitro@actagol.cl", rol: "arbitro" },
+  { email: "coordinador@actagol.cl", rol: "coordinador" },
+];
+
 await mongoose.connect(process.env.MONGODB_URI);
 await Usuario.init();
 
-const email = "admin@actagol.cl";
-const existente = await Usuario.findOne({ email });
-if (existente) {
-  console.log(`Ya existe el usuario ${email}. No se creo otro.`);
-  await mongoose.disconnect();
-  process.exit(0);
+const hash = await argon2.hash(clave);
+
+for (const cuenta of cuentas) {
+  const existente = await Usuario.findOne({ email: cuenta.email });
+  if (existente) {
+    existente.passwordHash = hash;
+    existente.rol = cuenta.rol;
+    await existente.save();
+    console.log(`Actualizado: ${cuenta.email} (${cuenta.rol})`);
+  } else {
+    await Usuario.create({
+      email: cuenta.email,
+      passwordHash: hash,
+      rol: cuenta.rol,
+    });
+    console.log(`Creado: ${cuenta.email} (${cuenta.rol})`);
+  }
 }
 
-await Usuario.create({
-  email,
-  passwordHash: await argon2.hash(clave),
-  rol: "admin",
-});
-
-console.log(`Usuario creado: ${email} (rol admin)`);
-console.log("La clave es la de SEED_PASSWORD en tu .env");
+console.log("Clave = SEED_PASSWORD del .env");
 await mongoose.disconnect();

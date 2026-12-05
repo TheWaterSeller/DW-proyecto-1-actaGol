@@ -1,47 +1,29 @@
-import { roles, competiciones, estados, equipos, eventos } from "../data/datos";
+import { roles, competiciones, estados } from "../data/datos";
 
 export function nombreRol(rolId) {
   const rolEncontrado = roles.find((rol) => rol.id === rolId);
-  if (rolEncontrado) {
-    return rolEncontrado.nombre;
-  }
-  return "";
+  return rolEncontrado ? rolEncontrado.nombre : "";
 }
 
 export function nombreCompeticion(competicionId) {
   const competicionEncontrada = competiciones.find(
     (competicion) => competicion.id === competicionId
   );
-  if (competicionEncontrada) {
-    return competicionEncontrada.nombre;
-  }
-  return "";
+  return competicionEncontrada ? competicionEncontrada.nombre : competicionId;
 }
 
 export function nombreEstado(estadoId) {
   const estadoEncontrado = estados.find((estado) => estado.id === estadoId);
-  if (estadoEncontrado) {
-    return estadoEncontrado.nombre;
-  }
-  return "";
-}
-
-export function buscarEquipo(equipoId) {
-  return equipos.find((equipo) => equipo.id === equipoId);
+  return estadoEncontrado ? estadoEncontrado.nombre : estadoId;
 }
 
 export function formatearFecha(fecha) {
+  if (!fecha) return "";
   const partes = fecha.split("-");
+  if (partes.length !== 3) return fecha;
   return `${partes[2]}/${partes[1]}/${partes[0]}`;
 }
 
-export function contarGoles(partidoId, equipoId) {
-  const goles = eventos.filter(
-    (evento) =>
-      evento.partidoId === partidoId && evento.equipoId === equipoId && evento.tipo === "gol"
-  );
-  return goles.length;
-}
 export function filtrarPartidos(listaPartidos, competicionId, estadoId) {
   return listaPartidos.filter((partido) => {
     const coincideCompeticion =
@@ -49,4 +31,14 @@ export function filtrarPartidos(listaPartidos, competicionId, estadoId) {
     const coincideEstado = estadoId === "todos" || partido.estado === estadoId;
     return coincideCompeticion && coincideEstado;
   });
+}
+
+export function equipoDelLado(partido, lado) {
+  return lado === "visita" ? partido.visita : partido.local;
+}
+
+export function nombreJugadorEnPartido(partido, lado, dorsal) {
+  const equipo = equipoDelLado(partido, lado);
+  const jugador = equipo.jugadores.find((j) => j.dorsal === Number(dorsal));
+  return jugador ? jugador.nombre : "";
 }

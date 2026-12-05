@@ -1,0 +1,411 @@
+--- SLIDE 1 ---
+DESARROLLO WEB · CLASE 16
+Autenticación
+y despliegue
+El proyecto reconocerá al usuario, aplicará permisos en la API y funcionará desde una URL pública con HTTPS.
+Sesiones   permisos   React   AWS
+cibercafé: una sesión autenticada
+POST /api/login    200
+GET  /api/me       200
+GET  /api/equipos  200
+POST /api/logout   204
+GET  /api/equipos  401
+Marcos Fantóval · 80 minutos
+--- SLIDE 2 ---
+OBJETIVOS
+02
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Acceso controlado e integración final
+01
+Distinguir autenticación y autorización.
+02
+Guardar contraseñas como hashes y mantener sesiones.
+03
+Proteger la API y recuperar la sesión desde React.
+04
+Preparar el despliegue con Nginx, HTTPS y MongoDB.
+05
+Comprobar acceso, permisos, cierre y persistencia.
+Conceptos 10 min · Demostración 30 min · Laboratorio 30 min · Cierre 10 min
+--- SLIDE 3 ---
+IDENTIDAD Y PERMISOS
+03
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Autenticación y autorización
+AUTENTICACIÓN
+Comprueba quién es el usuario.
+
+Correo y contraseña permiten iniciar una sesión.
+AUTORIZACIÓN
+Comprueba qué puede hacer.
+
+Un encargado consulta equipos. Solo un administrador puede eliminarlos.
+401: falta una sesión válida.       403: el usuario carece del permiso requerido.
+--- SLIDE 4 ---
+SESIONES
+04
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+La cookie identifica una sesión del servidor
+recorrido de una solicitud
+1. El navegador envía correo y contraseña por HTTPS.
+2. Express verifica el hash guardado en MongoDB.
+3. El servidor crea una sesión con el ID del usuario.
+4. El navegador recibe una cookie de sesión.
+5. En nuevas solicitudes, envía esa cookie.
+6. Express recupera la sesión y comprueba permisos.
+La cookie contiene un identificador firmado. Los datos de sesión quedan en MongoDB.
+React consulta /api/me para conocer al usuario actual.
+--- SLIDE 5 ---
+PREPARACIÓN
+05
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Dependencias y archivos del backend
+terminal, Node.js 22.12 o superior
+npm install express-session connect-mongo argon2
+npm install express-rate-limit
+
+// Nuevos imports en server.mjs
+import session from "express-session";
+import MongoStore from "connect-mongo";
+import * as argon2 from "argon2";
+import { rateLimit } from "express-rate-limit";
+import { Usuario } from "./usuario.mjs";
+BASE EXISTENTE
+Conservar dotenv, Express 5, Mongoose y el CRUD de la Clase 15.
+ARCHIVOS
+Añadir usuario.mjs y crear-usuario.mjs. .env guarda URI, secreto y origen permitido.
+Preparación docente: CRUD funcionando, usuario de prueba y servidor con dominio y HTTPS.
+--- SLIDE 6 ---
+USUARIOS
+06
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Un modelo para la identidad del usuario
+usuario.mjs
+import mongoose from 'mongoose';
+const esquema = new mongoose.Schema({
+  email: { type: String, required: true,
+    lowercase: true, trim: true, unique: true },
+  passwordHash: { type: String, required: true,
+    select: false },
+  rol: { type: String, enum: ['encargado', 'admin'],
+    default: 'encargado' }
+});
+export const Usuario = mongoose.model(
+  'Usuario', esquema, 'usuarios'
+);
+CONTRASEÑA
+Guardar passwordHash. select: false evita incluirlo en consultas habituales.
+ROL
+El servidor asigna el rol. El formulario de login no puede elegir permisos.
+unique crea un índice único. Un correo duplicado requiere manejo del error de duplicidad.
+--- SLIDE 7 ---
+USUARIO DE PRUEBA
+07
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Creación por un script administrativo
+crear-usuario.mjs
+import 'dotenv/config';
+import mongoose from 'mongoose';
+import * as argon2 from 'argon2';
+import { Usuario } from './usuario.mjs';
+const clave = process.env.SEED_PASSWORD;
+if (!clave || clave.length < 12 || clave.length > 128)
+  throw new Error('Clave requerida: 12 a 128 caracteres');
+await mongoose.connect(process.env.MONGODB_URI);
+await Usuario.init();
+await Usuario.create({ email: 'admin@cibercafe.test',
+  passwordHash: await argon2.hash(clave), rol: 'admin' });
+await mongoose.disconnect();
+EJECUCIÓN
+Definir SEED_PASSWORD en .env. Ejecutar node crear-usuario.mjs una sola vez.
+HASH
+argon2.hash genera el hash. argon2.verify comprueba una clave sin recuperar la original.
+Retirar SEED_PASSWORD después de crear el usuario. Nunca mostrar ni versionar la clave.
+--- SLIDE 8 ---
+CONFIGURACIÓN DE SESIÓN
+08
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Sesiones persistentes en MongoDB
+server.mjs, después de express.json()
+const produccion = process.env.NODE_ENV === 'production';
+if (!process.env.SESSION_SECRET)
+  throw new Error('Falta SESSION_SECRET');
+if (produccion) app.set('trust proxy', 1);
+app.use(session({
+  name: 'sid', secret: process.env.SESSION_SECRET,
+  resave: false, saveUninitialized: false,
+  store: MongoStore.create({
+    mongoUrl: process.env.MONGODB_URI }),
+  cookie: { httpOnly: true, sameSite: 'lax',
+    secure: produccion, maxAge: 60 * 60 * 1000 }
+}));
+COOKIE
+httpOnly limita el acceso desde JavaScript. secure exige HTTPS en producción.
+PROXY
+trust proxy: 1 supone un único Nginx delante de Express y puerto 3000 privado.
+SESSION_SECRET: valor aleatorio de al menos 32 bytes, estable entre reinicios y fuera de Git.
+--- SLIDE 9 ---
+INICIO DE SESIÓN · 1/2
+09
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Validación y búsqueda del usuario
+server.mjs, la ruta continúa en la lámina 10
+const limiteLogin = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 10,
+  message: { error: 'Demasiados intentos' }
+});
+app.post('/api/login', limiteLogin, async (req, res, next) => {
+  const { email, password } = req.body ?? {};
+  if (typeof email !== 'string' || email.length > 254 ||
+      typeof password !== 'string' || password.length > 128)
+    return res.status(400).json({ error: 'Datos invalidos' });
+  const u = await Usuario.findOne({
+    email: email.trim().toLowerCase()
+  }).select('+passwordHash');
+ENTRADA
+Aceptar solo texto. Normalizar el correo igual que al crear la cuenta.
+INTENTOS
+Este límite cuenta solicitudes por IP. Al excederlo responde 429. Ajustar para el entorno del curso.
+--- SLIDE 10 ---
+INICIO DE SESIÓN · 2/2
+10
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Verificación y renovación de la sesión
+continuación de POST /api/login
+const valida = u && await argon2.verify(
+    u.passwordHash, password);
+  if (!valida)
+    return res.status(401).json({ error: 'Credenciales invalidas' });
+  req.session.regenerate(err => {
+    if (err) return next(err);
+    req.session.userId = String(u._id);
+    req.session.save(err => {
+      if (err) return next(err);
+      res.json({ email: u.email, rol: u.rol });
+    });
+  });
+});
+REGENERATE
+Renueva el identificador al autenticar. Evita conservar una sesión previa al login.
+SAVE
+Guardar antes de responder. Devolver solo datos públicos del usuario.
+--- SLIDE 11 ---
+MIDDLEWARE DE ACCESO
+11
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Permisos comprobados en cada solicitud
+server.mjs, antes de las rutas protegidas
+async function requiereUsuario(req, res, next) {
+  if (!req.session.userId)
+    return res.status(401).json({ error: 'Iniciar sesion' });
+  const u = await Usuario.findById(req.session.userId);
+  if (!u) return res.status(401).json({ error: 'Sesion invalida' });
+  req.usuario = u;
+  next();
+}
+function requiereAdmin(req, res, next) {
+  if (req.usuario.rol !== 'admin')
+    return res.status(403).json({ error: 'Sin permiso' });
+  next();
+}
+IDENTIDAD
+El userId procede de la sesión del servidor. Consultar MongoDB recupera el rol actual.
+INTERFAZ
+Ocultar un botón ayuda a la experiencia. La API aplica el permiso aunque se llame directamente.
+--- SLIDE 12 ---
+PROTECCIÓN DEL CRUD
+12
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Orden de registro de las rutas
+server.mjs, adaptar las rutas existentes
+// Login y logout se registran antes de este bloque
+app.use('/api/equipos', requiereUsuario);
+
+// GET, POST y PATCH conservan sus manejadores
+// Sustituir la firma del DELETE existente por:
+app.delete('/api/equipos/:id', requiereAdmin,
+  async (req, res) => {
+    // Mismo cuerpo DELETE de la Clase 15
+  });
+TODOS LOS EQUIPOS
+El middleware de /api/equipos protege la colección y las rutas con :id.
+ADMINISTRADOR
+DELETE requiere sesión y rol admin. Mantener un solo manejador para esa ruta.
+Montaje: JSON, sesión, protección de origen, login, logout/me, middleware de acceso, CRUD y errores.
+--- SLIDE 13 ---
+CONSULTA Y CIERRE
+13
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Recuperación de la sesión y logout
+server.mjs, antes del CRUD
+app.get('/api/me', requiereUsuario, (req, res) => {
+  res.json({ email: req.usuario.email,
+    rol: req.usuario.rol });
+});
+app.post('/api/logout', (req, res, next) => {
+  req.session.destroy(err => {
+    if (err) return next(err);
+    res.clearCookie('sid', { path: '/', httpOnly: true,
+      sameSite: 'lax', secure: produccion });
+    res.status(204).end();
+  });
+});
+AL RECARGAR
+GET /api/me responde con el usuario o con 401. React reconstruye su estado.
+AL SALIR
+Destruir la sesión en MongoDB y borrar la cookie. El próximo acceso protegido dará 401.
+--- SLIDE 14 ---
+REACT
+14
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Solicitudes con cookie de sesión
+fragmentos para integrar al formulario existente
+const r = await fetch('/api/login', {
+  method: 'POST', credentials: 'same-origin',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email, password })
+});
+if (!r.ok) throw new Error('No se pudo iniciar sesion');
+setUsuario(await r.json());
+
+// Al montar la aplicación, recuperar /api/me
+const me = await fetch('/api/me');
+if (me.status === 401) setUsuario(null);
+else if (me.ok) setUsuario(await me.json());
+else throw new Error('Error consultando sesion');
+ESTADO
+Envolver en try/catch/finally. Desactivar el envío durante la carga y mostrar el error.
+LOGOUT
+POST /api/logout. Tras 204, limpiar usuario y datos privados. No llamar a r.json().
+--- SLIDE 15 ---
+ORIGEN Y COOKIES
+15
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Protección de las operaciones que cambian datos
+después de sesión, antes de login y CRUD
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method))
+    return next();
+  if (req.get('Origin') !== process.env.APP_ORIGIN)
+    return res.status(403).json({ error: 'Origen no permitido' });
+  next();
+});
+APP_ORIGIN
+Desarrollo: http://localhost:5173. Producción: el origen HTTPS exacto, sin barra final.
+POLÍTICA DEL CURSO
+Rechazar escrituras sin Origin o desde otro origen. curl y Postman deben enviarlo explícitamente.
+Origin y SameSite ayudan a prevenir CSRF. CORS no reemplaza los permisos de la API.
+--- SLIDE 16 ---
+DESARROLLO LOCAL
+16
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Vite como proxy de la API
+vite.config.js, conservar los plugins existentes
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    port: 5173, strictPort: true,
+    proxy: { '/api': 'http://127.0.0.1:3000' }
+  }
+});
+MISMO ORIGEN
+React solicita /api. El navegador conversa con Vite y Vite reenvía a Express.
+CAMBIO
+Retirar las URL absolutas a localhost:3000 del frontend. Este flujo no necesita CORS.
+En desarrollo: APP_ORIGIN=http://localhost:5173 y NODE_ENV=development. Reiniciar Vite.
+--- SLIDE 17 ---
+PRODUCCIÓN
+17
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Nginx publica React y reenvía la API
+fragmento dentro del server HTTPS de Nginx
+root /var/www/cibercafe/dist;
+location / {
+  try_files $uri $uri/ /index.html;
+}
+location /api/ {
+  proxy_pass http://127.0.0.1:3000;
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header X-Forwarded-For $remote_addr;
+}
+MISMO DOMINIO
+Nginx entrega dist y conserva /api al reenviar a Express. El navegador utiliza HTTPS.
+RED
+80/443 públicos. SSH solo desde IP autorizada. Express en 127.0.0.1:3000. Atlas autoriza la IP de EC2.
+Requiere dominio con DNS hacia la instancia y certificado TLS válido. Este fragmento no configura TLS.
+--- SLIDE 18 ---
+PROCESO DEL BACKEND
+18
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Express como servicio de Linux
+/etc/systemd/system/cibercafe.service
+[Unit]
+After=network.target
+[Service]
+User=ubuntu
+WorkingDirectory=/srv/cibercafe/api
+EnvironmentFile=/srv/cibercafe/api/.env
+ExecStart=/usr/bin/node /srv/cibercafe/api/server.mjs
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+ADAPTAR RUTAS
+Comprobar command -v node. El usuario del servicio debe poder leer el proyecto y .env.
+ARRANQUE
+Al final de server.mjs: conectar MongoDB y usar app.listen(3000, "127.0.0.1").
+NODE_ENV=production · APP_ORIGIN=https://dominio-real · SESSION_SECRET estable · MONGODB_URI
+--- SLIDE 19 ---
+PUBLICACIÓN
+19
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Secuencia de despliegue y comprobación
+terminal de la instancia, después de configurar rutas
+# API: instalar con el lockfile versionado
+npm ci
+# Frontend: ejecutar desde su carpeta
+npm ci
+npm run build
+# Copiar dist a /var/www/cibercafe/dist
+sudo systemctl daemon-reload
+sudo systemctl enable --now cibercafe
+sudo nginx -t
+sudo systemctl reload nginx
+VERIFICACIÓN
+Abrir el dominio con HTTPS.
+
+Iniciar sesión y recargar.
+
+Crear y modificar un equipo.
+
+Cerrar sesión y probar acceso.
+Diagnóstico: journalctl -u cibercafe -n 50, registros de Nginx y panel Network del navegador.
+--- SLIDE 20 ---
+LABORATORIO · 30 MIN
+20
+CIT2308 · CLASE 16 · AUTENTICACIÓN Y DESPLIEGUE
+Evidencias de acceso, permisos y persistencia
+Sin sesión
+GET /api/equipos devuelve 401.
+Login válido
+200 y /api/me identifica al usuario al recargar.
+Permisos
+Encargado recibe 403 en DELETE. Admin puede eliminar.
+Persistencia
+Un equipo conserva su _id tras reiniciar Express.
+Logout
+204 y siguiente GET protegido devuelve 401.
+Docente: preparar también un usuario encargado con el script. Cambiar correo y rol.
+Entrega de evidencia: capturas HTTP, URL HTTPS, README y commit sin secretos.
+--- SLIDE 21 ---
+CIERRE · CLASE 16
+¿Dónde se comprueban
+los permisos del usuario?
+Salida rápida · preguntas y respuestas
+¿Basta ocultar el botón de eliminar?  En la API se exige el rol admin.
+¿Qué guarda MongoDB?  El hash de la clave y los datos de sesión.
+¿Por qué HTTPS?  Protege el tránsito y permite cookies Secure.
+¿Qué ocurre al cerrar sesión?  Se destruye la sesión y el acceso da 401.
+Para la integración final: demostrar CRUD persistente, acceso controlado y despliegue funcional.

@@ -1,17 +1,45 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Partidos from "./Partidos";
 import PartidoDetalle from "./PartidoDetalle";
 import ActaPrevia from "./ActaPrevia";
 import Plantel from "./Plantel";
-import {partidos as datosPartidos, eventos as datosEventos} from "../data/datos";
 import PanelCoordinador from "./PanelCoordinador";
+import { apiListarPartidos, apiListarEventos } from "../api";
 
 export default function VistaGeneral({ usuario, onCerrarSesion }) {
   const [vistaActual, setVistaActual] = useState("partidos");
   const [partidoId, setPartidoId] = useState(null);
 
-  const [listaPartidos, setListaPartidos] = useState(datosPartidos);
-  const [listaEventos, setListaEventos] = useState(datosEventos);
+  const [listaPartidos, setListaPartidos] = useState([]);
+  const [listaEventos, setListaEventos] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
+
+  async function cargarDatos() {
+    setCargando(true);
+    setError("");
+    try {
+      const [rPartidos, rEventos] = await Promise.all([
+        apiListarPartidos(),
+        apiListarEventos(),
+      ]);
+
+      if (!rPartidos.ok || !rEventos.ok) {
+        throw new Error("No se pudieron cargar los datos");
+      }
+
+      setListaPartidos(await rPartidos.json());
+      setListaEventos(await rEventos.json());
+    } catch {
+      setError("Error al cargar partidos/eventos. Revisa el backend.");
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  useEffect(() => {
+    cargarDatos();
+  }, []);
 
   const cambiarVista = (vista, id) => {
     setVistaActual(vista);
@@ -20,21 +48,44 @@ export default function VistaGeneral({ usuario, onCerrarSesion }) {
     }
   };
 
+  if (cargando) {
+    return (
+      <main className="main-container">
+        <p>Cargando datos...</p>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="main-container">
+        <p style={{ color: "crimson" }}>{error}</p>
+        <button type="button" onClick={cargarDatos}>
+          Reintentar
+        </button>
+        <button type="button" onClick={onCerrarSesion}>
+          Cerrar sesión
+        </button>
+      </main>
+    );
+  }
+
   return (
     <>
       {vistaActual === "partidos" && (
-        <Partidos 
-          cambiarVista={cambiarVista} 
-          usuario={usuario} 
-          onCerrarSesion={onCerrarSesion} 
+        <Partidos
+          cambiarVista={cambiarVista}
+          usuario={usuario}
+          onCerrarSesion={onCerrarSesion}
           listaPartidos={listaPartidos}
+          onRecargar={cargarDatos}
         />
       )}
       {vistaActual === "detalle" && (
-        <PartidoDetalle 
-          cambiarVista={cambiarVista} 
-          usuario={usuario} 
-          onCerrarSesion={onCerrarSesion} 
+        <PartidoDetalle
+          cambiarVista={cambiarVista}
+          usuario={usuario}
+          onCerrarSesion={onCerrarSesion}
           partidoId={partidoId}
           listaPartidos={listaPartidos}
           setListaPartidos={setListaPartidos}
@@ -43,31 +94,33 @@ export default function VistaGeneral({ usuario, onCerrarSesion }) {
         />
       )}
       {vistaActual === "acta" && (
-        <ActaPrevia 
-          cambiarVista={cambiarVista} 
-          usuario={usuario} 
-          onCerrarSesion={onCerrarSesion} 
+        <ActaPrevia
+          cambiarVista={cambiarVista}
+          usuario={usuario}
+          onCerrarSesion={onCerrarSesion}
           partidoId={partidoId}
           listaPartidos={listaPartidos}
           listaEventos={listaEventos}
         />
       )}
       {vistaActual === "plantel" && (
-        <Plantel 
-          cambiarVista={cambiarVista} 
-          usuario={usuario} 
-          onCerrarSesion={onCerrarSesion} 
+        <Plantel
+          cambiarVista={cambiarVista}
+          usuario={usuario}
+          onCerrarSesion={onCerrarSesion}
           partidoId={partidoId}
           listaPartidos={listaPartidos}
         />
       )}
       {vistaActual === "coordinador" && (
-        <PanelCoordinador 
-          cambiarVista={cambiarVista} 
-          usuario={usuario} 
+        <PanelCoordinador
+          cambiarVista={cambiarVista}
+          usuario={usuario}
           onCerrarSesion={onCerrarSesion}
-          listaPartidos={listaPartidos}
-          setListaPartidos={setListaPartidos}
+          onCreado={async () => {
+            await cargarDatos();
+            cambiarVista("partidos");
+          }}
         />
       )}
     </>

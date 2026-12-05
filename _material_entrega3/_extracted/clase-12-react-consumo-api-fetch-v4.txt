@@ -1,0 +1,386 @@
+--- SLIDE 1 ---
+DESARROLLO WEB · CLASE 12
+React: consumo de APIs
+con fetch
+Conecta una interfaz React con datos externos y comunica carga, errores y resultados de forma predecible.
+fetch   useEffect   JSON   GET   POST   estados
+jsx — App.jsx
+useEffect(() => {
+  async function cargar() {
+    const respuesta = await fetch(API_URL);
+    if (!respuesta.ok) throw new Error("Solicitud fallida");
+    setEquipos(await respuesta.json());
+  }
+
+  cargar();
+}, []);
+--- SLIDE 2 ---
+OBJETIVOS
+02
+CIT2308 · CLASE 12 · REACT Y APIs
+Hoy conectarás una interfaz React con un servicio HTTP
+01
+Explicar el ciclo entre componente, solicitud, API y respuesta.
+02
+Cargar datos con fetch dentro de un efecto.
+03
+Representar los estados de carga, error, vacío y éxito.
+04
+Enviar datos JSON mediante una solicitud POST.
+05
+Organizar el acceso a la API y diagnosticar fallos comunes.
+--- SLIDE 3 ---
+REACT Y UNA API
+03
+CIT2308 · CLASE 12 · REACT Y APIs
+La interfaz solicita datos; la API responde con información y códigos HTTP
+FRONTEND
+React presenta la interfaz, inicia solicitudes y actualiza el estado.
+API
+El servicio recibe una petición, aplica reglas y entrega una respuesta.
+contrato entre ambos
+SOLICITUD
+├── método y URL
+├── cabeceras y cuerpo opcional
+RESPUESTA
+├── estado HTTP
+└── datos JSON
+--- SLIDE 4 ---
+CICLO DE UNA SOLICITUD
+04
+CIT2308 · CLASE 12 · REACT Y APIs
+La respuesta no llega de inmediato: la interfaz debe representar el proceso
+proceso
+1. React renderiza el componente
+2. Un efecto inicia la solicitud
+3. El navegador espera la respuesta
+4. fetch entrega un objeto Response
+5. Se valida el estado HTTP
+6. Se transforma el cuerpo desde JSON
+7. Un setter actualiza el estado
+8. React renderiza nuevamente
+RENDER
+muestra el estado inicial
+FETCH
+envía la solicitud
+RESPONSE
+entrega estado y cuerpo
+SETTER
+guarda el resultado
+--- SLIDE 5 ---
+EFECTOS CON useEffect
+05
+CIT2308 · CLASE 12 · REACT Y APIs
+Un efecto sincroniza el componente con un sistema externo
+jsx
+import { useEffect } from "react";
+
+useEffect(() => {
+  console.log("Solicitar datos");
+
+  return () => {
+    console.log("Limpiar efecto");
+  };
+}, []);
+ALTA
+El cuerpo inicia la sincronización después del renderizado.
+BAJA
+La función retornada cancela o deshace el trabajo pendiente.
+La solicitud no debe ejecutarse directamente durante el renderizado.
+--- SLIDE 6 ---
+ARREGLO DE DEPENDENCIAS
+06
+CIT2308 · CLASE 12 · REACT Y APIs
+Las dependencias indican cuándo React debe volver a sincronizar
+SIN ARREGLO
+El efecto se ejecuta después de cada renderizado.
+useEffect(fn)
+ARREGLO VACÍO
+Se ejecuta al montar; en desarrollo puede repetirse para verificar la limpieza.
+useEffect(fn, [])
+Con [url], el efecto se repite cada vez que cambia la URL utilizada.
+--- SLIDE 7 ---
+SOLICITUD GET
+07
+CIT2308 · CLASE 12 · REACT Y APIs
+GET permite recuperar una colección desde un recurso
+jsx
+const API_URL =
+  "https://jsonplaceholder.typicode.com/users";
+
+useEffect(() => {
+  async function cargarUsuarios() {
+    const respuesta = await fetch(API_URL);
+    const usuarios = await respuesta.json();
+    setUsuarios(usuarios);
+  }
+
+  cargarUsuarios();
+}, []);
+fetch devuelve una promesa que se resuelve con un objeto Response.
+response.json() también es asíncrono y transforma el cuerpo en datos JavaScript.
+--- SLIDE 8 ---
+VALIDAR LA RESPUESTA
+08
+CIT2308 · CLASE 12 · REACT Y APIs
+fetch puede resolverse aunque el servidor responda con 404 o 500
+response.ok
+true para estados entre 200 y 299
+if (!respuesta.ok)
+response.status
+Código numérico de la respuesta
+404
+response.json()
+Lee y transforma el cuerpo JSON
+await
+throw new Error
+Envía el flujo al bloque catch
+mensaje claro
+regla
+Valida ok antes de procesar los datos
+Una respuesta HTTP con error no siempre rechaza la promesa de fetch.
+--- SLIDE 9 ---
+CARGA, ERROR Y DATOS
+09
+CIT2308 · CLASE 12 · REACT Y APIs
+Una solicitud necesita más estado que solamente la colección
+jsx
+const [usuarios, setUsuarios] = useState([]);
+const [cargando, setCargando] = useState(true);
+const [error, setError] = useState("");
+
+try { setUsuarios(await cargarUsuarios()); }
+catch (err) { setError(err.message); }
+finally { setCargando(false); }
+DATOS
+Colección recibida
+CARGA
+Solicitud pendiente
+ERROR
+Problema recuperable
+VACÍO
+Respuesta válida sin elementos
+ÉXITO
+Colección disponible para renderizar
+--- SLIDE 10 ---
+RENDERIZADO CONDICIONAL
+10
+CIT2308 · CLASE 12 · REACT Y APIs
+La interfaz debe explicar qué está ocurriendo en cada momento
+cargando
+Mostrar avance sin bloquear toda la página
+Cargando usuarios…
+error
+Explicar el problema y ofrecer reintento
+No fue posible cargar
+vacío
+Confirmar que la solicitud terminó sin resultados
+No hay usuarios
+éxito
+Renderizar la colección recibida
+10 usuarios
+prioridad
+Primero carga, luego error, después vacío y finalmente datos
+Evita mostrar al mismo tiempo mensajes contradictorios.
+--- SLIDE 11 ---
+MOSTRAR UNA COLECCIÓN
+11
+CIT2308 · CLASE 12 · REACT Y APIs
+map transforma cada objeto recibido en un elemento de interfaz
+ORIGEN
+usuarios contiene objetos JSON
+[{ id, name, email }...]
+RECORRER
+map produce una tarjeta por registro
+usuarios.map(...)
+KEY
+Usa un identificador estable entregado por la API
+key={usuario.id}
+PROPS
+Entrega datos al componente de presentación
+<UsuarioCard usuario={usuario} />
+No uses el índice como key si la colección puede cambiar de orden.
+--- SLIDE 12 ---
+URL Y PARÁMETROS
+12
+CIT2308 · CLASE 12 · REACT Y APIs
+La URL puede construirse a partir de filtros controlados por el usuario
+jsx
+const params = new URLSearchParams({
+  q: busqueda
+});
+
+const url = `${API_URL}?${params}`;
+
+useEffect(() => {
+  cargarUsuarios(url);
+}, [url]);
+CAMBIO
+Si la URL cambia, el efecto solicita nuevamente los datos.
+PRECAUCIÓN
+No construyas valores inestables que provoquen solicitudes infinitas.
+--- SLIDE 13 ---
+ENVIAR DATOS CON POST
+13
+CIT2308 · CLASE 12 · REACT Y APIs
+POST envía una representación JSON creada desde el formulario
+jsx
+async function crearUsuario(nuevo) {
+  const respuesta = await fetch(API_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(nuevo)
+  });
+
+  if (!respuesta.ok) {
+    throw new Error("No se pudo registrar");
+  }
+
+  return respuesta.json();
+}
+FORMULARIO
+El objeto proviene de campos controlados y validados.
+RESPUESTA
+La API simulada devuelve un objeto creado, pero no persiste el cambio.
+--- SLIDE 14 ---
+ANATOMÍA DE POST
+14
+CIT2308 · CLASE 12 · REACT Y APIs
+La solicitud debe describir cómo interpretar los datos enviados
+method
+Define la operación HTTP
+POST
+headers
+Describe el formato del cuerpo
+application/json
+body
+Convierte el objeto a texto JSON
+JSON.stringify(nuevo)
+await
+Espera el resultado sin bloquear la interfaz
+promesa
+ESTADO
+setUsuarios(...)
+Usa el resultado del servidor; puede incluir un id u otros valores generados.
+--- SLIDE 15 ---
+CANCELAR Y LIMPIAR
+15
+CIT2308 · CLASE 12 · REACT Y APIs
+AbortController evita completar una solicitud que ya no corresponde
+CONTROLADOR
+Crea el controlador con new AbortController().
+SEÑAL
+Entrega signal: controller.signal a fetch.
+LIMPIEZA
+Retorna () => controller.abort() desde el efecto.
+ABORTERROR
+Una cancelación esperada no debe mostrarse como falla al usuario.
+--- SLIDE 16 ---
+CONFIGURACIÓN Y CORS
+16
+CIT2308 · CLASE 12 · REACT Y APIs
+La URL y los permisos de origen pertenecen a la configuración de la integración
+VARIABLE
+Guarda la base de la API fuera del componente
+VITE_API_URL
+ORIGEN
+Protocolo, dominio y puerto identifican el origen
+http://localhost:5173
+CORS
+El servidor decide qué orígenes del navegador acepta
+Access-Control-Allow-Origin
+ERROR
+La consola suele explicar el origen bloqueado
+Network
+EVITAR
+mode: no-cors no convierte una respuesta opaca en datos utilizables
+atajo incorrecto
+--- SLIDE 17 ---
+DEMOSTRACIÓN GUIADA
+17
+CIT2308 · CLASE 12 · REACT Y APIs
+Cargaremos usuarios y agregaremos uno desde un formulario controlado
+jsx
+async function handleCrear(nuevo) {
+  try {
+    setGuardando(true);
+    const creado = await crearUsuario(nuevo);
+    setUsuarios((actuales) => [
+      creado,
+      ...actuales
+    ]);
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setGuardando(false);
+  }
+}
+1
+CARGAR COLECCIÓN
+2
+MOSTRAR ESTADOS
+3
+ENVIAR FORMULARIO
+4
+ACTUALIZAR LA VISTA
+--- SLIDE 18 ---
+LABORATORIO
+18
+CIT2308 · CLASE 12 · REACT Y APIs
+Desafío: conecta el administrador con una API de práctica
+OBJETIVO
+Reemplazar los datos locales por una carga remota y simular el registro de un equipo o usuario mediante POST.
+evidencia esperada
+APLICACIÓN
+├── services/api.js
+├── ListaUsuarios.jsx
+├── FormularioUsuario.jsx
+└── App.jsx coordina estados
+Crear una función para GET.
+Cargar datos al montar el componente.
+Mostrar carga, error, vacío y éxito.
+Renderizar con una key estable.
+Enviar el formulario mediante POST.
+Deshabilitar mientras se guarda.
+Actualizar la colección con la respuesta.
+Comprobar solicitudes en Network.
+Explicar por qué el cambio no persiste.
+--- SLIDE 19 ---
+ERRORES FRECUENTES
+19
+CIT2308 · CLASE 12 · REACT Y APIs
+Los fallos aparecen en el ciclo asíncrono, las dependencias o el contrato HTTP
+Omitir response.ok
+Un 404 puede procesarse como si fuera un resultado válido.
+Bucle de solicitudes
+El efecto modifica una dependencia inestable y vuelve a ejecutarse.
+Estado incompleto
+La vista no comunica carga, error o respuesta vacía.
+CORS
+El navegador bloquea un origen que el servidor no autorizó.
+Diagnóstico mínimo: Console, Network, URL, método, estado, respuesta y dependencias
+--- SLIDE 20 ---
+RESUMEN
+20
+CIT2308 · CLASE 12 · REACT Y APIs
+React integra datos externos mediante efectos y actualizaciones de estado
+SOLICITUD
+fetch
+SINCRONIZACIÓN
+useEffect
+CONTRATO
+HTTP y JSON
+EXPERIENCIA
+carga, error y datos
+Conceptos esenciales
+Response · ok · status · json · GET · POST · cleanup · CORS
+La próxima clase introducirá Node.js y Express para construir nuestra propia API.
+--- SLIDE 21 ---
+CIERRE · CLASE 12
+Explica el recorrido de los datos
+desde la API hasta la interfaz
+Salida rápida
+Describe qué ocurre desde que el componente se monta hasta que React muestra una colección o informa un error.
+render, useEffect, fetch, Response, JSON, setter y nuevo render

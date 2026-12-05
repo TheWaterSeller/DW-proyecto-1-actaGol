@@ -1,36 +1,85 @@
 # ActaGol
 
-ActaGol es una organización que coordina campeonatos, tanto amateur como formativo, donde en cada competencia se reúnen árbitros. equipos y jugadores, requiriendo el registro de lo ocurrido en cada partido.
+Plataforma web para el registro arbitral de partidos (CIT2308 · Entrega 3).
 
-## El problema
-Dentro de un partido, un gol, tarjeta o cambio puede quedar anotado de forma incompleta, si se modifica el acta después del cierre, esta puede no quedar registrado el cambio ni su justificación
-## La solución
-Lo que busca la plataforma web de ActaGol es que cada arbitro pueda confirmar los equipos y planteles de un partido antes de que empiece, registrar los eventos ocurridos en el partido mientras esta en curso y emitir una acta al finalizar el mismo. Además, la plataforma permite el inicio de partidos, la mantención cronológica de el marcador y estado de los jugadores, el cierre del encuentro y consultar el historial, estadísticas y correciones autorizadas de partidos.
+Stack alineado al material del curso: **React + Vite**, **Express**, **MongoDB + Mongoose**, autenticación por **sesión y cookie**.
 
-# Uso
-Una vez ingresado a la plataforma (ya sea como arbitro, coordinador o administrador), se podran ver partidos proximos, o que ya han terminado. Posteriormente se pueden ver el detalle de los mismos, donde van a ocurrir, entre que equipos va a ocurrir, los arbitros involucrados y el plantel, el cual permite validar los titulares, suplentes, dorsales y capitanes.
+## Requisitos
 
+- Node.js 22.12 o superior
+- Cuenta MongoDB Atlas (o MongoDB local)
 
-# Plan de trabajo
+## Arranque local
 
-- [X] Crear interfaz de inicio de sesión funcional 
+### 1. Backend
 
-- [X] Lograr observar partidos asignados, el detalle de estos y sus planteles
+```powershell
+cd backend
+copy .env.example .env
+```
 
-- [ ] Iniciar partidos y registrar eventos
+Edita `.env` y completa:
 
-- [ ] Revisar los eventos y corregirlos antes del cierre del partido
+- `MONGODB_URI` (con base `/actagol`)
+- `SESSION_SECRET` (texto largo aleatorio)
+- `SEED_PASSWORD` (mínimo 12 caracteres; clave de las cuentas de prueba)
+- `APP_ORIGIN=http://localhost:5173`
 
-- [ ] Cerrar los partidos y generar el acta final, 
+```powershell
+npm install
+npm run crear-usuario
+npm start
+```
 
-- [ ] Consultar actas, resultados, goles, tarjetas e incidencias
+El API queda en `http://localhost:3000`.
 
-- [ ] Lograr que el administrador gestione torneos, partidos, equipos, jugadores y usuarios
+### 2. Frontend (otra terminal)
 
+```powershell
+cd frontend
+npm install
+npm run dev
+```
 
-# Autores
-Maximiliano Ibarra [Maxi-88](https://github.com/Maxi-88)
+Abre `http://localhost:5173`. Vite reenvía `/api` al backend (proxy).
 
-Vicente Pizarro [Vicente3118](https://github.com/Vicente3118)
+## Cuentas de prueba
 
-Agustin Vergara [TheWaterSeller](https://github.com/TheWaterSeller)
+Tras `npm run crear-usuario`, todas usan la clave de `SEED_PASSWORD`:
+
+| Correo | Rol |
+|--------|-----|
+| `admin@actagol.cl` | admin |
+| `arbitro@actagol.cl` | arbitro |
+| `coordinador@actagol.cl` | coordinador |
+
+## Flujo principal (pauta)
+
+1. Coordinador/admin **programa** un partido.
+2. Árbitro/admin **inicia** el partido.
+3. Árbitro/admin **registra eventos** (gol, amarilla, roja) — validados en el servidor (plantel, estado).
+4. Se consulta el **acta** con marcador e incidencias persistentes.
+5. Árbitro/admin **cierra** el encuentro.
+
+Los datos permanecen en MongoDB al reiniciar Express.
+
+## API (resumen)
+
+| Método | Ruta | Quién |
+|--------|------|-------|
+| POST | `/api/login` | público |
+| GET | `/api/me` | autenticado |
+| POST | `/api/logout` | sesión |
+| GET/POST/PATCH/DELETE | `/api/partidos` | según rol |
+| GET/POST/PATCH/DELETE | `/api/eventos` | según rol |
+
+## Notas
+
+- No subir `.env` a Git (está en `.gitignore`).
+- Si `mongodb+srv` falla por DNS en Windows, usar URI Legacy (`mongodb://...`) como en el material de conexión Atlas.
+
+## Autores
+
+- Maximiliano Ibarra [Maxi-88](https://github.com/Maxi-88)
+- Vicente Pizarro [Vicente3118](https://github.com/Vicente3118)
+- Agustin Vergara [TheWaterSeller](https://github.com/TheWaterSeller)
