@@ -1,8 +1,8 @@
-import { useState } from "react";
-import { competiciones, equipos } from "../data/datos";
+import { useState, useEffect } from "react";
+import { competiciones, equipos as equiposBase } from "../data/datos";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import { apiCrearPartido } from "../api";
+import { apiCrearPartido, apiObtenerEquipos } from "../api";
 
 export default function PanelCoordinador({
   cambiarVista,
@@ -14,11 +14,32 @@ export default function PanelCoordinador({
   const [fecha, setFecha] = useState("");
   const [hora, setHora] = useState("");
   const [cancha, setCancha] = useState("");
-  const [localId, setLocalId] = useState(equipos[0].id);
-  const [visitaId, setVisitaId] = useState(equipos[1].id);
+  const [listaEquipos, setListaEquipos] = useState(equiposBase);
+  const [localId, setLocalId] = useState(equiposBase[0].id);
+  const [visitaId, setVisitaId] = useState(equiposBase[1].id);
   const [central, setCentral] = useState("");
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(false);
+
+  useEffect(() => {
+    async function cargarEquipos() {
+      try {
+        const res = await apiObtenerEquipos();
+        if (res.ok) {
+          const equiposDB = await res.json();
+          const normalizados = equiposDB.map((eq) => ({
+            ...eq,
+            id: eq._id,
+            capitan: eq.capitan ?? eq.jugadores?.[0]?.dorsal,
+          }));
+          setListaEquipos([...equiposBase, ...normalizados]);
+        }
+      } catch {
+        // Si falla, mantiene los equipos base
+      }
+    }
+    cargarEquipos();
+  }, []);
 
   const ahora = new Date();
   const hoy = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, "0")}-${String(ahora.getDate()).padStart(2, "0")}`;
@@ -49,8 +70,8 @@ export default function PanelCoordinador({
       return;
     }
 
-    const local = equipos.find((eq) => eq.id === localId);
-    const visita = equipos.find((eq) => eq.id === visitaId);
+    const local = listaEquipos.find((eq) => eq.id === localId);
+    const visita = listaEquipos.find((eq) => eq.id === visitaId);
 
     setCargando(true);
     try {
@@ -154,7 +175,7 @@ export default function PanelCoordinador({
                   value={localId}
                   onChange={(e) => setLocalId(e.target.value)}
                 >
-                  {equipos.map((eq) => (
+                  {listaEquipos.map((eq) => (
                     <option key={eq.id} value={eq.id}>
                       {eq.nombre}
                     </option>
@@ -168,7 +189,7 @@ export default function PanelCoordinador({
                   value={visitaId}
                   onChange={(e) => setVisitaId(e.target.value)}
                 >
-                  {equipos.map((eq) => (
+                  {listaEquipos.map((eq) => (
                     <option key={eq.id} value={eq.id}>
                       {eq.nombre}
                     </option>

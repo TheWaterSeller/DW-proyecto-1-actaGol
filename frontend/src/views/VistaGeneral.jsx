@@ -5,6 +5,7 @@ import ActaPrevia from "./ActaPrevia";
 import Plantel from "./Plantel";
 import PanelCoordinador from "./PanelCoordinador";
 import { apiListarPartidos, apiListarEventos } from "../api";
+import PanelAdmin from "./PanelAdmin";
 
 export default function VistaGeneral({ usuario, onCerrarSesion }) {
   const [vistaActual, setVistaActual] = useState("partidos");
@@ -123,6 +124,13 @@ export default function VistaGeneral({ usuario, onCerrarSesion }) {
           }}
         />
       )}
+      {vistaActual === "admin" && (
+     <PanelAdmin
+       cambiarVista={cambiarVista}
+       usuario={usuario}
+       onCerrarSesion={onCerrarSesion}
+     />
+   )}
     </>
   );
 }

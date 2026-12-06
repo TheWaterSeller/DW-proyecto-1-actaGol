@@ -10,6 +10,7 @@ import { rateLimit } from "express-rate-limit";
 import { Usuario } from "./usuario.mjs";
 import { Partido, ESTADOS_PARTIDO } from "./partido.mjs";
 import { Evento, TIPOS_EVENTO } from "./evento.mjs";
+import { Equipo } from "./equipo.mjs";
 
 const app = express();
 const produccion = process.env.NODE_ENV === "production";
@@ -477,6 +478,68 @@ app.delete(
     res.status(204).end();
   }
 );
+
+// --- Equipos y Jugadores (Solo Admin para crear) ---
+app.get("/api/equipos", requiereUsuario, async (_req, res) => {
+  res.json(await Equipo.find().sort({ nombre: 1 }));
+});
+
+app.post(
+  "/api/equipos",
+  requiereUsuario,
+  requiereRol("admin"),
+  async (req, res) => {
+    const nombre = typeof req.body?.nombre === "string" ? req.body.nombre.trim() : "";
+    const ciudad = typeof req.body?.ciudad === "string" ? req.body.ciudad.trim() : "";
+
+    if (!nombre) {
+      return res.status(400).json({ error: "Falta el nombre del equipo" });
+    }
+
+    try {
+      const nuevo = await Equipo.create({ nombre, ciudad });
+      res.status(201).json(nuevo);
+    } catch (err) {
+      if (err.code === 11000) {
+        return res.status(400).json({ error: "Ya existe un equipo con ese nombre" });
+      }
+      throw err;
+    }
+  }
+);
+
+app.post(
+  "/api/equipos/:id/jugadores",
+  requiereUsuario,
+  requiereRol("admin"),
+  async (req, res) => {
+    const dorsal = aEntero(req.body?.dorsal);
+    const nombre = typeof req.body?.nombre === "string" ? req.body.nombre.trim() : "";
+    const titular = req.body?.titular !== false;
+
+    if (!Number.isInteger(dorsal) || dorsal < 1) {
+      return res.status(400).json({ error: "El dorsal debe ser un entero desde 1" });
+    }
+    if (!nombre) {
+      return res.status(400).json({ error: "Falta el nombre del jugador" });
+    }
+
+    const equipo = await Equipo.findById(req.params.id);
+    if (!equipo) {
+      return res.status(404).json({ error: "Equipo no existe" });
+    }
+
+    if (equipo.jugadores.some((j) => j.dorsal === dorsal)) {
+      return res.status(400).json({ error: `El dorsal ${dorsal} ya existe en este equipo` });
+    }
+
+    equipo.jugadores.push({ dorsal, nombre, titular });
+    await equipo.save();
+    res.status(201).json(equipo);
+  }
+);
+
+
 
 // --- Errores (clase 15) ---
 app.use((req, res) => {

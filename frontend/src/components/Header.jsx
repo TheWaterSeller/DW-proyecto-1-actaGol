@@ -26,6 +26,21 @@ export default function Header({ usuario, cambiarVista, onCerrarSesion }) {
               </a>
             </li>
           )}
+
+          {usuario.rol === "admin" && (
+            <li>
+              <a
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault();
+                  cambiarVista("admin");
+                }}
+              >
+                Equipos y Jugadores
+              </a>
+            </li>
+          )}
+          
           <li>
             <a
               href="#"

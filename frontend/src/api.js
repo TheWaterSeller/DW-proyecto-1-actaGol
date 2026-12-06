@@ -73,3 +73,21 @@ export async function apiActualizarEvento(id, datos) {
 export async function apiEliminarEvento(id) {
   return pedir(`/api/eventos/${id}`, { method: "DELETE" });
 }
+
+export async function apiObtenerEquipos() {
+  return pedir("/api/equipos");
+}
+
+export async function apiCrearEquipo(datos) {
+  return pedir("/api/equipos", {
+    method: "POST",
+    body: JSON.stringify(datos),
+  });
+}
+
+export async function apiAgregarJugador(equipoId, jugador) {
+  return pedir(`/api/equipos/${equipoId}/jugadores`, {
+    method: "POST",
+    body: JSON.stringify(jugador),
+  });
+}
