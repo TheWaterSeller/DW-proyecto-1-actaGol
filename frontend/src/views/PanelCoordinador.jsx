@@ -20,6 +20,9 @@ export default function PanelCoordinador({
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(false);
 
+  const ahora = new Date();
+  const hoy = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, "0")}-${String(ahora.getDate()).padStart(2, "0")}`;
+
   if (usuario.rol !== "coordinador" && usuario.rol !== "admin") {
     return (
       <main className="main-container">
@@ -37,6 +40,12 @@ export default function PanelCoordinador({
 
     if (localId === visitaId) {
       setError("Un equipo no puede jugar contra sí mismo.");
+      return;
+    }
+
+    const fechaHoraPartido = new Date(`${fecha}T${hora}:00`);
+    if (fechaHoraPartido < new Date()) {
+      setError("No puedes programar un partido para una fecha u hora que ya pasó.");
       return;
     }
 
@@ -108,6 +117,7 @@ export default function PanelCoordinador({
                 <input
                   id="fecha"
                   type="date"
+                  min={hoy}
                   value={fecha}
                   onChange={(e) => setFecha(e.target.value)}
                   required
