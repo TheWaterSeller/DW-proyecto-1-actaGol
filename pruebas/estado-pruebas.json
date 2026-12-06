@@ -1,0 +1,31 @@
+{
+  "partidoId": "6b14cc94f49414979a48f043",
+  "cancha": "Cancha de pruebas",
+  "estado": "en-curso",
+  "eventos": [
+    {
+      "_id": "6b14cc96f49414979a48f044",
+      "minuto": 12,
+      "tipo": "gol",
+      "lado": "local",
+      "dorsal": 1,
+      "observacion": "Gol de cabeza"
+    },
+    {
+      "_id": "6b14cc97f49414979a48f045",
+      "minuto": 30,
+      "tipo": "amarilla",
+      "lado": "visita",
+      "dorsal": 2,
+      "observacion": "Falta táctica"
+    },
+    {
+      "_id": "6b14cc9df49414979a48f047",
+      "minuto": 50,
+      "tipo": "roja",
+      "lado": "visita",
+      "dorsal": 3,
+      "observacion": ""
+    }
+  ]
+}

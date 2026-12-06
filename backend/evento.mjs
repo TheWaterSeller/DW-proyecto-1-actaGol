@@ -20,4 +20,6 @@ const esquema = new mongoose.Schema(
   { timestamps: true }
 );
 
+esquema.index({ partidoId: 1, minuto: 1 });
+
 export const Evento = mongoose.model("Evento", esquema, "eventos");
