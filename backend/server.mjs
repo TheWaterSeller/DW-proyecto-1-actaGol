@@ -88,6 +88,78 @@ app.param("id", (req, res, next, id) => {
   next();
 });
 
+
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+
+const TRANSICIONES = {
+  programado: ["en-curso"],
+  "en-curso": ["finalizado"],
+  finalizado: [],
+};
+
+function fechaValida(texto) {
+  if (!FECHA.test(texto)) return false;
+  const d = new Date(`${texto}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === texto;
+}
+
+
+function aEntero(valor) {
+  if (typeof valor === "number") return Number.isInteger(valor) ? valor : NaN;
+  if (typeof valor === "string" && /^\d+$/.test(valor.trim())) {
+    return Number(valor.trim());
+  }
+  return NaN;
+}
+
+
+function validarEquipo(eq, etiqueta) {
+  if (!eq || typeof eq !== "object") {
+    return { error: `${etiqueta}: falta el equipo` };
+  }
+  if (typeof eq.id !== "string" || !eq.id.trim()) {
+    return { error: `${etiqueta}: falta el id del equipo` };
+  }
+  if (typeof eq.nombre !== "string" || !eq.nombre.trim()) {
+    return { error: `${etiqueta}: falta el nombre del equipo` };
+  }
+  if (!Array.isArray(eq.jugadores) || eq.jugadores.length === 0) {
+    return { error: `${etiqueta}: el plantel no puede estar vacio` };
+  }
+  const dorsales = new Set();
+  const jugadores = [];
+  for (const j of eq.jugadores) {
+    if (!j || !Number.isInteger(j.dorsal) || j.dorsal < 1) {
+      return { error: `${etiqueta}: hay un dorsal invalido` };
+    }
+    if (typeof j.nombre !== "string" || !j.nombre.trim()) {
+      return { error: `${etiqueta}: el dorsal ${j.dorsal} no tiene nombre` };
+    }
+    if (dorsales.has(j.dorsal)) {
+      return { error: `${etiqueta}: el dorsal ${j.dorsal} esta repetido` };
+    }
+    dorsales.add(j.dorsal);
+    jugadores.push({
+      dorsal: j.dorsal,
+      nombre: j.nombre.trim(),
+      titular: j.titular !== false,
+    });
+  }
+  if (!dorsales.has(eq.capitan)) {
+    return { error: `${etiqueta}: el capitan debe ser un dorsal del plantel` };
+  }
+  return {
+    equipo: {
+      id: eq.id.trim(),
+      nombre: eq.nombre.trim(),
+      capitan: eq.capitan,
+      jugadores,
+    },
+  };
+}
+
 // --- Health ---
 app.get("/api/health", async (_req, res) => {
   const estado = mongoose.connection.readyState;
@@ -170,33 +242,45 @@ app.post(
   requiereRol("coordinador", "admin"),
   async (req, res) => {
     const b = req.body ?? {};
-    if (
-      typeof b.competicionId !== "string" ||
-      typeof b.fecha !== "string" ||
-      typeof b.hora !== "string" ||
-      typeof b.cancha !== "string" ||
-      typeof b.arbitroCentral !== "string" ||
-      !b.local ||
-      !b.visita
-    ) {
-      return res.status(400).json({ error: "Datos invalidos" });
+    const texto = (v) => (typeof v === "string" ? v.trim() : "");
+
+    if (!texto(b.competicionId)) {
+      return res.status(400).json({ error: "Falta la competicion" });
     }
-    if (b.local.id === b.visita.id) {
-      return res.status(400).json({ error: "Equipos iguales" });
+    if (!fechaValida(texto(b.fecha))) {
+      return res.status(400).json({ error: "Fecha invalida (use AAAA-MM-DD)" });
+    }
+    if (!HORA.test(texto(b.hora))) {
+      return res.status(400).json({ error: "Hora invalida (use HH:MM)" });
+    }
+    const cancha = texto(b.cancha);
+    if (cancha.length < 2 || cancha.length > 80) {
+      return res.status(400).json({ error: "La cancha debe tener entre 2 y 80 caracteres" });
+    }
+    if (!texto(b.arbitroCentral)) {
+      return res.status(400).json({ error: "Falta el arbitro central" });
+    }
+
+    const rl = validarEquipo(b.local, "Local");
+    if (rl.error) return res.status(400).json({ error: rl.error });
+    const rv = validarEquipo(b.visita, "Visita");
+    if (rv.error) return res.status(400).json({ error: rv.error });
+    if (rl.equipo.id === rv.equipo.id) {
+      return res.status(400).json({ error: "Local y visita no pueden ser el mismo equipo" });
     }
 
     const nuevo = await Partido.create({
-      competicionId: b.competicionId.trim(),
-      fecha: b.fecha.trim(),
-      hora: b.hora.trim(),
-      cancha: b.cancha.trim(),
-      local: b.local,
-      visita: b.visita,
+      competicionId: texto(b.competicionId),
+      fecha: texto(b.fecha),
+      hora: texto(b.hora),
+      cancha,
+      local: rl.equipo,
+      visita: rv.equipo,
       arbitros: {
-        central: b.arbitroCentral.trim(),
-        asistente1: b.asistente1?.trim() || "Sin designar",
-        asistente2: b.asistente2?.trim() || "Sin designar",
-        cuarto: b.cuarto?.trim() || "Sin designar",
+        central: texto(b.arbitroCentral),
+        asistente1: texto(b.asistente1) || "Sin designar",
+        asistente2: texto(b.asistente2) || "Sin designar",
+        cuarto: texto(b.cuarto) || "Sin designar",
       },
     });
     res.status(201).json(nuevo);
@@ -218,12 +302,11 @@ app.patch(
       return res.status(404).json({ error: "No existe" });
     }
 
-    // Transiciones simples del flujo de acta.
-    if (estado === "en-curso" && partido.estado !== "programado") {
-      return res.status(400).json({ error: "Solo se inicia un partido programado" });
-    }
-    if (estado === "finalizado" && partido.estado !== "en-curso") {
-      return res.status(400).json({ error: "Solo se cierra un partido en curso" });
+    // Solo se permiten las transiciones definidas (no se reabre un partido).
+    if (!TRANSICIONES[partido.estado].includes(estado)) {
+      return res.status(400).json({
+        error: `No se puede pasar de "${partido.estado}" a "${estado}"`,
+      });
     }
 
     partido.estado = estado;
@@ -272,18 +355,29 @@ app.post(
   requiereRol("arbitro", "admin"),
   async (req, res) => {
     const b = req.body ?? {};
-    const minuto = Number(b.minuto);
-    const dorsal = Number(b.dorsal);
+    const minuto = aEntero(b.minuto);
+    const dorsal = aEntero(b.dorsal);
 
+    if (typeof b.partidoId !== "string" || !mongoose.isObjectIdOrHexString(b.partidoId)) {
+      return res.status(400).json({ error: "partidoId invalido" });
+    }
+    if (!Number.isInteger(minuto) || minuto < 0 || minuto > 120) {
+      return res.status(400).json({ error: "El minuto debe ser un entero entre 0 y 120" });
+    }
+    if (!Number.isInteger(dorsal) || dorsal < 1) {
+      return res.status(400).json({ error: "El dorsal debe ser un entero desde 1" });
+    }
+    if (!TIPOS_EVENTO.includes(b.tipo)) {
+      return res.status(400).json({ error: "Tipo invalido (gol, amarilla o roja)" });
+    }
+    if (!["local", "visita"].includes(b.lado)) {
+      return res.status(400).json({ error: "Lado invalido (local o visita)" });
+    }
     if (
-      typeof b.partidoId !== "string" ||
-      !mongoose.isObjectIdOrHexString(b.partidoId) ||
-      !Number.isFinite(minuto) ||
-      !Number.isFinite(dorsal) ||
-      !TIPOS_EVENTO.includes(b.tipo) ||
-      !["local", "visita"].includes(b.lado)
+      b.observacion !== undefined &&
+      (typeof b.observacion !== "string" || b.observacion.length > 200)
     ) {
-      return res.status(400).json({ error: "Datos invalidos" });
+      return res.status(400).json({ error: "La observacion debe ser texto de hasta 200 caracteres" });
     }
 
     const partido = await Partido.findById(b.partidoId);
@@ -298,6 +392,17 @@ app.post(
     const jugador = equipo.jugadores.find((j) => j.dorsal === dorsal);
     if (!jugador) {
       return res.status(400).json({ error: "Jugador no pertenece al plantel" });
+    }
+
+    // Regla de consistencia: un jugador expulsado no registra mas eventos.
+    const expulsado = await Evento.exists({
+      partidoId: b.partidoId,
+      lado: b.lado,
+      dorsal,
+      tipo: "roja",
+    });
+    if (expulsado) {
+      return res.status(400).json({ error: "El jugador ya fue expulsado" });
     }
 
     const nuevo = await Evento.create({
@@ -329,9 +434,9 @@ app.patch(
 
     const b = req.body ?? {};
     if (b.minuto !== undefined) {
-      const minuto = Number(b.minuto);
-      if (!Number.isFinite(minuto) || minuto < 0 || minuto > 120) {
-        return res.status(400).json({ error: "Minuto invalido" });
+      const minuto = aEntero(b.minuto);
+      if (!Number.isInteger(minuto) || minuto < 0 || minuto > 120) {
+        return res.status(400).json({ error: "El minuto debe ser un entero entre 0 y 120" });
       }
       evento.minuto = minuto;
     }
@@ -342,8 +447,8 @@ app.patch(
       evento.tipo = b.tipo;
     }
     if (b.observacion !== undefined) {
-      if (typeof b.observacion !== "string") {
-        return res.status(400).json({ error: "Observacion invalida" });
+      if (typeof b.observacion !== "string" || b.observacion.length > 200) {
+        return res.status(400).json({ error: "La observacion debe ser texto de hasta 200 caracteres" });
       }
       evento.observacion = b.observacion;
     }
@@ -379,12 +484,14 @@ app.use((req, res) => {
 });
 
 app.use((err, req, res, _next) => {
-  const entrada =
-    ["ValidationError", "CastError"].includes(err.name) ||
-    err.type === "entity.parse.failed";
-  res.status(entrada ? 400 : 500).json({
-    error: entrada ? "Datos invalidos" : "Error interno",
-  });
+  if (err.name === "ValidationError" && err.errors) {
+    const campo = Object.keys(err.errors)[0];
+    return res.status(400).json({ error: `Dato invalido en el campo "${campo}"` });
+  }
+  if (err.name === "CastError" || err.type === "entity.parse.failed") {
+    return res.status(400).json({ error: "Datos invalidos" });
+  }
+  res.status(500).json({ error: "Error interno" });
 });
 
 await mongoose.connect(process.env.MONGODB_URI);

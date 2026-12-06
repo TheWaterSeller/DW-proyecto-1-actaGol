@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "crear-usuario": "node crear-usuario.mjs"
+    "crear-usuario": "node crear-usuario.mjs",
+    "probar": "node pruebas.mjs" 
   },
   "engines": {
     "node": ">=22.12.0"

@@ -2,14 +2,15 @@
 // Con el proxy de Vite, las rutas /api van al backend.
 
 async function pedir(ruta, opciones = {}) {
+  const { headers, ...resto } = opciones;
   const respuesta = await fetch(ruta, {
     credentials: "same-origin",
-    headers: {
-      "Content-Type": "application/json",
-      ...(opciones.headers || {}),
-    },
-    ...opciones,
+    ...resto,
+    headers: { "Content-Type": "application/json", ...(headers || {}) },
   });
+  if (respuesta.status === 401 && ruta !== "/api/login" && ruta !== "/api/me") {
+    window.dispatchEvent(new Event("sesion-expirada"));
+  }
   return respuesta;
 }
 
